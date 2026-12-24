@@ -41,7 +41,7 @@ def _newtonian_ephemeris_acc(
 ) -> jnp.ndarray:
     """Newtonian gravity from perturbers conjured from a Partial-bound ephemeris."""
     perturber_xs, perturber_vs = ephem_processor.state(
-        inputs.relative_time + inputs.time_reference
+        inputs.time_reference, inputs.relative_time
     )
     perturber_log_gms = ephem_processor.log_gms
 
@@ -91,7 +91,7 @@ def _gr_ephemeris_acc(
 ) -> jnp.ndarray:
     """GR gravity from perturbers conjured from a Partial-bound ephemeris."""
     perturber_xs, perturber_vs = ephem_processor.state(
-        inputs.relative_time + inputs.time_reference
+        inputs.time_reference, inputs.relative_time
     )
     perturber_log_gms = ephem_processor.log_gms
 
@@ -142,7 +142,7 @@ def _default_ephemeris_acc(
     # num_newtonian_perturbers = 16  # the asteroids
 
     perturber_xs, perturber_vs = ephem_processor.state(
-        inputs.relative_time + inputs.time_reference
+        inputs.time_reference, inputs.relative_time
     )
     perturber_log_gms = ephem_processor.log_gms
 
@@ -208,9 +208,7 @@ def _ephem_grav_harmonics_acc(
     inputs: SystemState,
 ) -> jnp.ndarray:
     """Gravitational harmonics from a Partial-bound ephemeris perturber."""
-    perturber_xs, _ = ephem_processor.state(
-        inputs.relative_time + inputs.time_reference
-    )
+    perturber_xs, _ = ephem_processor.state(inputs.time_reference, inputs.relative_time)
     perturber_log_gms = ephem_processor.log_gms
 
     xs = jnp.concatenate((inputs.massive_positions, inputs.tracer_positions))
