@@ -2,9 +2,25 @@
 
 Raw IAS15 dumps and acceleration evaluations from REBOUND/ASSIST that
 back the Apophis-flyby IAS15 investigation writeup. The companion
-notebook (`docs/tutorials/.../apophis_investigation.ipynb`) reads
+notebook (`docs/tutorials/step_sizes.ipynb`) reads
 `outputs/*/parsed.npz` directly; you only need to regenerate this
 bundle's contents if you want to re-run the C-side dumps from scratch.
+
+## Resolution (December 2026)
+
+The investigation this bundle supports asked why jorbit's converged
+`b6` at the post-flyby IC was ~300× REBOUND's, which kept jorbit's
+GLOBAL controller at the `min_dt` floor for ~10 days after closest
+approach (~10.5k steps for the year against ASSIST's 2117). The cause
+was jorbit's ephemeris lookup: it summed `time_reference +
+relative_time` into one float64 Julian date, which near JD 2.46e6 is
+only good to ~4.7e-10 d. That rounding jitters the planets by ~1e-12 AU
+between substeps, and `b6` (a 7th-order difference of the substep
+accelerations) amplifies the jitter. jorbit now passes the two parts
+separately. Measured against the cached single-step dumps, with the
+IC's JD held in `time_reference`, jorbit's `max|b6|` is 1.3e-15 at
+`dt = 0.001` (REBOUND 6.0e-14) and 6.1e-14 at `dt = 0.1` (REBOUND
+7.5e-14), and the year-long GLOBAL run takes ~900 steps.
 
 ## What's in here
 
