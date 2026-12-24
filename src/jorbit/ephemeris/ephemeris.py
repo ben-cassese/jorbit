@@ -229,7 +229,8 @@ class Ephemeris:
                     f"({self.earliest_time.iso}, {self.earliest_time.scale} to "
                     f"{self.latest_time.iso}, ({self.latest_time.scale}))"
                 )
-            x, v = self.processor.state(time.tdb.jd)
+            # jd1/jd2 keep astropy's two-float precision into the lookup
+            x, v = self.processor.state(time.tdb.jd1, time.tdb.jd2)
         else:
             # if any time falls outside of the requested range, raise an error
             if jnp.any((time < self.earliest_time) | (time > self.latest_time)):
@@ -239,7 +240,7 @@ class Ephemeris:
                     f"({self.earliest_time.iso} ({self.earliest_time.scale}) to "
                     f"{self.latest_time.iso} ({self.latest_time.scale}))"
                 )
-            x, v = jax.vmap(self.processor.state)(time.tdb.jd)
+            x, v = jax.vmap(self.processor.state)(time.tdb.jd1, time.tdb.jd2)
         s = {}
         for n in range(len(self._combined_names)):
             s[self._combined_names[n]] = {

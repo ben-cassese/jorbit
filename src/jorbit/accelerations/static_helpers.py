@@ -5,7 +5,6 @@ from collections.abc import Callable
 import jax
 
 jax.config.update("jax_enable_x64", True)
-import astropy.units as u
 import jax.numpy as jnp
 from astropy.time import Time
 from scipy.special import eval_chebyt
@@ -52,8 +51,12 @@ def precompute_perturber_positions(
     # this whole function could absolutely be done without loops/appends, but it only
     # runs once so I don't really care
 
+    # Keep the times as (reference JD, offset) pairs: summing them into one float64
+    # JD rounds each lookup to ~4.7e-10 d and jitters the perturbers by ~1e-12 AU.
+    # t0.tdb.jd (rounded) matches the time_reference the dynamic path uses.
     t0 = t0.tdb.jd
-    all_times = jnp.cumsum(jnp.concatenate([jnp.array([0.0]), dts])) + t0
+    rel_times = jnp.cumsum(jnp.concatenate([jnp.array([0.0]), dts]))
+    all_times = rel_times + t0
 
     eph = Ephemeris(
         ssos="default solar system",
@@ -66,12 +69,11 @@ def precompute_perturber_positions(
     planet_vel = []
     asteroid_pos = []
     asteroid_vel = []
-    for i in range(len(all_times) - 1):
-        step_size = all_times[i + 1] - all_times[i]
-        subtimes = all_times[i] + step_size * jnp.concatenate(
-            [IAS15_H, jnp.array([1.0])]
+    for i in range(len(dts)):
+        subtimes = rel_times[i] + dts[i] * jnp.concatenate([IAS15_H, jnp.array([1.0])])
+        perturber_states = jax.vmap(eph.processor.state, in_axes=(None, 0))(
+            t0, subtimes
         )
-        perturber_states = jax.vmap(eph.processor.state)(subtimes)
         planet_x = perturber_states[0][:, :11, :]
         planet_v = perturber_states[1][:, :11, :]
         asteroid_x = perturber_states[0][:, 11:, :]
@@ -381,15 +383,14 @@ def generate_perturber_chebyshev_coeffs(
                 (deg + 1, N_perturbers, 3)
 
     """
-    times = (
-        obs_time + jnp.linspace(-6, 2, 1000) * u.day
-    )  # should be good for ~250 AU light travel time
-    actual_xs, actual_vs = jax.vmap(ephem.processor.state)(times.tdb.jd)
+    offsets = jnp.linspace(-6, 2, 1000)  # should be good for ~250 AU light travel time
+    # sample at (jd1, jd2 + offset) so the lookup times are not rounded to one float64
+    actual_xs, actual_vs = jax.vmap(ephem.processor.state, in_axes=(None, 0))(
+        obs_time.tdb.jd1, obs_time.tdb.jd2 + offsets
+    )
 
     deg = 9
-    t = times.tdb.jd
-    t0, t1 = t[0], t[-1]
-    x = 2 * (t - t0) / (t1 - t0) - 1
+    x = 2 * (offsets - offsets[0]) / (offsets[-1] - offsets[0]) - 1
 
     def internal(data: jnp.ndarray) -> jnp.ndarray:
         coeffs_list = []

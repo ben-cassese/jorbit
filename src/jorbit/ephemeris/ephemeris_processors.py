@@ -99,7 +99,12 @@ class EphemerisProcessor:
 
     @jax.jit
     def _individual_state(
-        self, init: jnp.ndarray, intlen: jnp.ndarray, coeffs: jnp.ndarray, tdb: float
+        self,
+        init: jnp.ndarray,
+        intlen: jnp.ndarray,
+        coeffs: jnp.ndarray,
+        tdb: float,
+        tdb2: float = 0.0,
     ) -> tuple:
         """Computes position and velocity for a single body in the ephemeris at a given time.
 
@@ -108,13 +113,17 @@ class EphemerisProcessor:
             intlen (float): Length of Chebyshev polynomial interval in seconds.
             coeffs (jnp.ndarray): Chebyshev coefficients for the body.
             tdb (float): Requested time in Julian days TDB.
+            tdb2 (float):
+                Offset in days added to ``tdb``. The two are never summed into one
+                float64, so a small offset from a large reference keeps its own
+                precision (a single float64 JD near 2.46e6 is only good to ~4.7e-10
+                days). Default 0.0.
 
         Returns:
             tuple:
                 A tuple of jnp.ndarrays, first positions in AU, then velocities in
                 AU/day.
         """
-        tdb2 = 0.0  # leaving in case we ever decide to increase the time precision and use 2 floats
         _, _, n = coeffs.shape
 
         # 2451545.0 is the J2000 epoch in TDB
@@ -153,18 +162,21 @@ class EphemerisProcessor:
         )
 
     @jax.jit
-    def state(self, tdb: float) -> tuple:
+    def state(self, tdb: float, tdb2: float = 0.0) -> tuple:
         """Computes positions and velocities for all bodies in the ephemeris at a given time.
 
         Args:
             tdb (float): Requested time in Julian days TDB (Barycentric Dynamical Time).
+            tdb2 (float):
+                Offset in days added to ``tdb`` without first summing them into one
+                float64 (see ``_individual_state``). Default 0.0.
 
         Returns:
             tuple:
                 A tuple of jnp.ndarrays, first positions in AU, then velocities in AU/day.
         """
-        x, v = jax.vmap(self._individual_state, in_axes=(0, 0, 0, None))(
-            self.init, self.intlen, self.coeffs, tdb
+        x, v = jax.vmap(self._individual_state, in_axes=(0, 0, 0, None, None))(
+            self.init, self.intlen, self.coeffs, tdb, tdb2
         )
         return x, v
 
@@ -233,7 +245,7 @@ class EphemerisPostProcessor:
         return obj
 
     @jax.jit
-    def state(self, tdb: float) -> tuple:
+    def state(self, tdb: float, tdb2: float = 0.0) -> tuple:
         """Computes combined and post-processed state vectors for all bodies.
 
         This method:
@@ -244,6 +256,9 @@ class EphemerisPostProcessor:
 
         Args:
             tdb (float): Requested time in Julian days TDB (Barycentric Dynamical Time).
+            tdb2 (float):
+                Offset in days added to ``tdb`` without first summing them into one
+                float64 (see ``EphemerisProcessor._individual_state``). Default 0.0.
 
         Returns:
             tuple:
@@ -255,7 +270,7 @@ class EphemerisPostProcessor:
         x = jnp.empty((0, 3))
         v = jnp.empty((0, 3))
         for eph in self.ephs:
-            _x, _v = eph.state(tdb)
+            _x, _v = eph.state(tdb, tdb2)
             x = jnp.vstack([x, _x])
             v = jnp.vstack([v, _v])
         return self.postprocessing_func(x, v)

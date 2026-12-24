@@ -383,7 +383,7 @@ def _perturber_on_sky(
     positions, velocities = processor.state(time)
 
     def emission_position(dt: float) -> jnp.ndarray:
-        return processor.state(time + dt)[0][index]
+        return processor.state(time, dt)[0][index]
 
     ra, dec = on_sky(
         positions[index],

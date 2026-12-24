@@ -18,9 +18,10 @@ from jorbit.utils.states import IAS15IntegratorState, SystemState
 
 # Maximum number of accepted adaptive steps captured by ias15_evolve's dense-output
 # buffer. ASSIST GLOBAL+min_dt=0.001 takes ~2.1k steps for the 2029 Apophis flyby
-# year; jorbit's port currently takes ~13k under the same recipe (sits at the floor
-# longer than ASSIST due to PC/numerical b6 differences out of scope). 15000 leaves
-# headroom for slightly tighter encounters and matches that envelope.
+# year; jorbit takes ~900 under the same recipe (~10.5k before the ephemeris was
+# looked up from (time_reference, relative_time) instead of their float64 sum, whose
+# rounding inflated b6 and pinned the step at the floor for ~10 days). 15000 leaves
+# generous headroom for tighter encounters.
 IAS15_MAX_DYNAMIC_STEPS = 15_000
 
 # Maximum number of iterations (accepted + rejected) the forced-landing loop will spend
